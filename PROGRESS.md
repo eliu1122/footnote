@@ -58,7 +58,7 @@ flowchart TD
 | 3 · Vector store & metadata | 🟢 done | [src/vector_store.py](src/vector_store.py), [src/build_index.py](src/build_index.py) |
 | 4 · Hybrid retrieval | 🟢 done | [src/grounded_qa.py](src/grounded_qa.py), [app.py](app.py) |
 | 5 · Grounded generation | 🟢 run on Gemini, closes 3 gaps; Claude backend still untested | [src/generate.py](src/generate.py), [src/generate_gemini.py](src/generate_gemini.py) |
-| 6 · Cited answers & evaluation | 🟢 30 cases, scored across 6 companies, tracked baseline | [evaluate.py](evaluate.py), [tests/golden_set.json](tests/golden_set.json) |
+| 6 · Cited answers & evaluation | 🟢 50 cases, scored across 6 companies, tracked baseline | [evaluate.py](evaluate.py), [tests/golden_set.json](tests/golden_set.json) |
 
 ---
 
@@ -901,8 +901,9 @@ The thesis here is that a system should say when it does not know. The
 
 - **No clean full-set generation run exists.** Three attempts, three different
   failures: the daily quota, a 503 storm, and a self-inflicted 7-hour hang. The
-  ten-case correctness comparison is clean; the 30-case one is not.
-- **Correctness is measured on 10 of 30 cases only.** The other twenty have no
+  ten-case correctness comparison is clean; the full-set one is not.
+- **Correctness is measured on 23 of 50 cases only.** Twenty of the rest are
+  decline cases, where declining is the correct answer. The other seven have no
   recorded fact - "what could go wrong with the business?" has no single string
   that proves a good answer. Those still score on answered/declined alone, so
   the flattery the metric used to apply everywhere still applies to them.

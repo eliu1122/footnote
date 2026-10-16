@@ -486,6 +486,53 @@ def test_a_question_naming_the_section_is_exempt_from_the_veto():
     assert any(c["chunk_id"] == "acc:properties:0" for c in kept)
 
 
+def _item_corpus():
+    def chunk(chunk_id, section, text, form="10-K"):
+        return {
+            "chunk_id": chunk_id, "ticker": "NVCT", "form": form,
+            "filing_date": "2026-02-11", "section": section, "text": text,
+            "source_url": f"https://example.com/{chunk_id}", "document_name": "f.htm",
+        }
+
+    return [
+        chunk("acc:item8:0", "Item 8. Financial Statements and Supplementary Data",
+              "The information required by this Item is set forth in the annual report "
+              "financial statements. See the annual report index."),
+        chunk("acc:item9a:0", "Item 9A. Controls and Procedures",
+              "Our disclosure controls and procedures were effective."),
+        chunk("acc:8k:0", "Item 8.01 Other Events.",
+              "The Company entered into an Open Market Sale Agreement.", form="8-K"),
+    ]
+
+
+def test_a_two_character_item_number_still_finds_its_section():
+    """'9A' is shorter than the keyword length floor; it once matched only 'item'."""
+    corpus = _item_corpus()
+    question = "What does Item 9A of the annual report conclude?"
+
+    lexical = retrieve_supporting_chunks(question, corpus, limit=1)
+    assert [c["chunk_id"] for c in lexical] == ["acc:item9a:0"]
+
+
+def test_a_named_section_leads_even_when_the_embedding_prefers_another():
+    corpus = _item_corpus()
+    question = "What does Item 9A of the annual report conclude?"
+    # The embedding cannot read item numbers and ranks on "annual report".
+    vector_hits = [dict(corpus[0], distance=0.44), dict(corpus[1], distance=0.58)]
+
+    hybrid = retrieve_hybrid(question, corpus, vector_hits)
+
+    assert hybrid[0]["chunk_id"] == "acc:item9a:0"
+
+
+def test_a_form_name_matches_chunks_of_that_form():
+    corpus = _item_corpus()
+
+    kept = retrieve_supporting_chunks("What was reported on Form 8-K?", corpus, limit=1)
+
+    assert [c["form"] for c in kept] == ["8-K"]
+
+
 def test_the_veto_is_not_applied_when_no_vector_hits_exist():
     """Without an embedding opinion there is no disagreement to act on.
 

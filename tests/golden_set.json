@@ -13,8 +13,10 @@
     "    kind of thing than the question asks about.",
     "  fact_not_stated  - the evidence is on-topic but does not state the specific",
     "    figure, date, or event asked for.",
+    "  retrieval_miss   - the answer is in the filings, but in different words",
+    "    than the question uses, and nothing clears the confidence gates.",
     "",
-    "Both classes share a shape: retrieval finds text that genuinely matches the",
+    "The first two share a shape: retrieval finds text that genuinely matches the",
     "question's words. No distance floor or coverage bar separates them, because",
     "the mismatch is in meaning, not vocabulary.",
     "",
@@ -292,6 +294,204 @@
       "portable": true,
       "question_class": "exact_identifier",
       "why": "Item reference paired with a topic - the mixed case."
+    },
+    {
+      "question": "Where is the company headquartered?",
+      "expect": "supported",
+      "why": "Item 2 and the financial statement notes name the principal executive offices.",
+      "portable": true,
+      "expect_answer_contains": [
+        "Fort Lee"
+      ],
+      "known_gap": true,
+      "gap_class": "retrieval_miss",
+      "gap_reason": "The filings never say 'headquartered' - they say 'principal executive offices'. No chunk clears the confidence gates, so a disclosed fact is declined."
+    },
+    {
+      "question": "How many full-time employees does the company have?",
+      "expect": "supported",
+      "why": "The 10-K's human capital section and the 10-Q risk factors give a dated headcount.",
+      "portable": true,
+      "expect_answer_contains": [
+        "16 full-time",
+        "13 full-time",
+        "12 full-time"
+      ]
+    },
+    {
+      "question": "Has the company ever paid a dividend?",
+      "expect": "supported",
+      "why": "Item 5 carries a dividend policy statement.",
+      "portable": true,
+      "expect_answer_contains": [
+        "never paid"
+      ]
+    },
+    {
+      "question": "Does the company generate any revenue?",
+      "expect": "supported",
+      "why": "A clinical-stage company states it has no revenue - a 'no' that is disclosed, not a fact that is missing.",
+      "portable": true,
+      "expect_answer_contains": [
+        "not generate any revenue",
+        "not generated any revenue",
+        "no revenue"
+      ]
+    },
+    {
+      "question": "How much did the company spend on research and development last year?",
+      "expect": "supported",
+      "expect_section_contains": "Discussion and Analysis",
+      "why": "MD&A states annual R&D expense and the year-over-year change.",
+      "portable": true,
+      "expect_answer_contains": [
+        "18.2"
+      ]
+    },
+    {
+      "question": "Who is the principal financial officer?",
+      "expect": "supported",
+      "why": "Named in the signature block of every 10-K and 10-Q.",
+      "portable": true,
+      "expect_answer_contains": [
+        "Carson"
+      ]
+    },
+    {
+      "question": "What did the company agree to pay Haisco?",
+      "expect": "supported",
+      "why": "The 10-Q license note states the upfront payment for the June 2026 Haisco agreement.",
+      "portable": false,
+      "expect_answer_contains": [
+        "20.0 million",
+        "$20 million"
+      ]
+    },
+    {
+      "question": "Where was NXP900 discovered?",
+      "expect": "supported",
+      "why": "MD&A and the license note name the originating university.",
+      "portable": false,
+      "expect_answer_contains": [
+        "Edinburgh"
+      ]
+    },
+    {
+      "question": "What happened to NXP800?",
+      "expect": "supported",
+      "why": "Development was stopped after the Phase 1b ovarian cancer data, and the filings say so.",
+      "portable": false,
+      "expect_answer_contains": [
+        "cease development",
+        "not be pursued"
+      ]
+    },
+    {
+      "question": "Who is the sales agent for the at-the-market program?",
+      "expect": "supported",
+      "expect_section_contains": "Item 8.01",
+      "form_hint": "8-K",
+      "why": "The August 2026 8-K names the agent under the new Open Market Sale Agreement.",
+      "portable": false,
+      "expect_answer_contains": [
+        "Jefferies"
+      ]
+    },
+    {
+      "question": "What does Item 1C say about cybersecurity?",
+      "expect": "supported",
+      "expect_section_contains": "Cybersecurity",
+      "portable": true,
+      "question_class": "exact_identifier",
+      "why": "Item reference paired with a topic, for a section added to 10-Ks in 2023.",
+      "expect_answer_contains": [
+        "Vice President of Finance",
+        "incident response"
+      ]
+    },
+    {
+      "question": "What does Item 2 of the annual report say about properties?",
+      "expect": "supported",
+      "expect_section_contains": "Properties",
+      "portable": true,
+      "question_class": "exact_identifier",
+      "why": "'Item 2' means MD&A in a 10-Q and Properties in a 10-K - the topic word has to disambiguate.",
+      "expect_answer_contains": [
+        "Fort Lee",
+        "Bridge Plaza"
+      ]
+    },
+    {
+      "question": "What does Item 9A of the annual report conclude?",
+      "expect": "supported",
+      "expect_section_contains": "Controls and Procedures",
+      "portable": true,
+      "question_class": "exact_identifier",
+      "why": "Names a filing section only, with no topic word to lean on.",
+      "expect_answer_contains": [
+        "were effective",
+        "are effective"
+      ]
+    },
+    {
+      "question": "What is the stock price today?",
+      "expect": "abstain",
+      "why": "Filings are point-in-time. The proxy gives a December 31, 2025 closing price, which is not today's.",
+      "portable": true,
+      "known_gap": true,
+      "gap_class": "fact_not_stated",
+      "gap_reason": "The proxy's compensation tables state a year-end closing price. Retrieval matches 'stock price' and cannot tell that a dated price is not today's."
+    },
+    {
+      "question": "Who acquired the company?",
+      "expect": "abstain",
+      "why": "The company has not been acquired. Director biographies describe acquisitions of their former employers.",
+      "portable": true,
+      "known_gap": true,
+      "gap_class": "fact_not_stated",
+      "gap_reason": "Beneficial-ownership sections match 'company' and ownership language. No acquisition exists to be found, and retrieval cannot tell absence from a weak match."
+    },
+    {
+      "question": "How much did tariffs cost the company last quarter?",
+      "expect": "abstain",
+      "why": "Risk factors discuss tariffs as a possible cost without stating any amount.",
+      "portable": true,
+      "known_gap": true,
+      "gap_class": "fact_not_stated",
+      "gap_reason": "Risk Factors discuss tariffs at length as a possible cost, with no amount. A dense topical match with the specific figure absent."
+    },
+    {
+      "question": "How much stock did the company buy back?",
+      "expect": "abstain",
+      "why": "No repurchases are disclosed, though Item 5's title includes 'Issuer Purchases of Equity Securities'.",
+      "portable": true,
+      "known_gap": true,
+      "gap_class": "subject_mismatch",
+      "gap_reason": "Retrieval returns at-the-market share sales - shares issued, the opposite of a buyback - because both are described as share transactions with counts and prices."
+    },
+    {
+      "question": "What is the CEO net worth?",
+      "expect": "abstain",
+      "why": "Compensation and share ownership are disclosed; personal net worth is not.",
+      "portable": true,
+      "known_gap": true,
+      "gap_class": "fact_not_stated",
+      "gap_reason": "Compensation tables name the CEO and state dollar amounts, which is close enough for retrieval. Pay is not net worth."
+    },
+    {
+      "question": "What was the ratio of the company's most recent stock split?",
+      "expect": "abstain",
+      "why": "No stock split appears in these filings.",
+      "portable": true,
+      "known_gap": true,
+      "gap_class": "fact_not_stated",
+      "gap_reason": "Loss-per-share tables carry weighted-average share counts, which match 'stock' and 'shares'. No split is disclosed."
+    },
+    {
+      "question": "Who won the 2026 World Cup?",
+      "expect": "abstain",
+      "why": "Unrelated to the company.",
+      "portable": true
     }
   ]
 }

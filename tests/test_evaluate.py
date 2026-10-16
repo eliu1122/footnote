@@ -153,7 +153,7 @@ def test_every_known_gap_explains_itself():
     for case in _cases():
         if case.get("known_gap"):
             assert case.get("gap_reason"), f"{case['question']} needs a 'gap_reason'"
-            assert case.get("gap_class") in {"subject_mismatch", "fact_not_stated"}, (
+            assert case.get("gap_class") in {"subject_mismatch", "fact_not_stated", "retrieval_miss"}, (
                 f"{case['question']} needs a recognised gap_class"
             )
         if case.get("section_known_gap"):

@@ -237,9 +237,28 @@ STOP_WORDS = {
 }
 
 
+# "Item 9A" and "Form 8-K" name a place in a filing, but split into words they
+# are "item", "9a", "form", "8" and "k" - and the length filter below drops
+# everything except "item" and "form", which match every section equally. Each
+# reference is kept whole as one token instead, on both the question side and
+# the chunk side, so naming a section can actually find it.
+ITEM_REFERENCE = re.compile(r"\bitem\s+(\d{1,2})(?:\.(\d{2}))?([a-c])?\b", re.IGNORECASE)
+FORM_REFERENCE = re.compile(r"\b(10-k|10-q|8-k|def\s*14a)\b", re.IGNORECASE)
+
+
+def _identifier_terms(text: str) -> list[str]:
+    """Item and form references as single tokens: 'item9a', 'item801', 'form8k'."""
+    terms = [
+        f"item{number}{subitem or ''}{letter or ''}".lower()
+        for number, subitem, letter in ITEM_REFERENCE.findall(text)
+    ]
+    terms += ["form" + re.sub(r"[^a-z0-9]", "", form.lower()) for form in FORM_REFERENCE.findall(text)]
+    return terms
+
+
 def _keywords(text: str) -> set[str]:
     """Return meaningful normalized terms for transparent lexical retrieval."""
-    terms: set[str] = set()
+    terms: set[str] = set(_identifier_terms(text))
     for raw_term in re.findall(r"[a-zA-Z0-9]+", text.lower()):
         term = raw_term[:-1] if raw_term.endswith("s") and not raw_term.endswith("ss") else raw_term
         if len(term) > 2 and raw_term not in STOP_WORDS and term not in STOP_WORDS:
@@ -282,6 +301,8 @@ RRF_K = 60
 def _term_counts(text: str) -> dict[str, int]:
     """Normalized term frequencies for one document."""
     counts: dict[str, int] = {}
+    for term in _identifier_terms(text):
+        counts[term] = counts.get(term, 0) + 1
     for raw_term in re.findall(r"[a-zA-Z0-9]+", text.lower()):
         term = raw_term[:-1] if raw_term.endswith("s") and not raw_term.endswith("ss") else raw_term
         if len(term) > 2 and raw_term not in STOP_WORDS and term not in STOP_WORDS:
@@ -343,6 +364,11 @@ BM25_B = 0.75
 # question about risk beats the same words buried in a long prose chunk.
 SECTION_MATCH_WEIGHT = 2.0
 
+# Naming the section outright - "Item 9A", "Form 8-K" - is stronger still. It is
+# an address, not a topic, so it should outrank chunks that merely share the
+# question's other words ("annual report" is in half the 10-K).
+IDENTIFIER_MATCH_WEIGHT = 10.0
+
 
 def score_chunks_lexically(
     question: str, corpus: list[dict[str, Any]]
@@ -383,10 +409,19 @@ def score_chunks_lexically(
         section_terms = _keywords(chunk.get("section", ""))
         section_matches = content_query_terms & section_terms
 
+        identifier_matches = content_query_terms & set(
+            _identifier_terms(f"{chunk.get('section', '')} {chunk.get('form', '')}")
+        )
+        section_matches |= identifier_matches
+
         gate = len(matched) + 2 * len(section_matches)
         if not gate:
             continue
         coverage = len(matched | section_matches) / len(content_query_terms)
+        # A question that names this section is asking what the section says,
+        # so the rest of its wording ("say", "annual report") need not appear.
+        if identifier_matches:
+            coverage = max(coverage, MIN_LEXICAL_COVERAGE)
 
         relevance = 0.0
         for term in matched:
@@ -398,7 +433,8 @@ def score_chunks_lexically(
             relevance += idf * (frequency * (BM25_K1 + 1)) / (
                 frequency + BM25_K1 * (1 - BM25_B + BM25_B * length / average_length)
             )
-        relevance += SECTION_MATCH_WEIGHT * len(section_matches)
+        relevance += SECTION_MATCH_WEIGHT * len(section_matches - identifier_matches)
+        relevance += IDENTIFIER_MATCH_WEIGHT * len(identifier_matches)
 
         ranked.append((relevance, gate, coverage, chunk))
 
@@ -498,7 +534,19 @@ def retrieve_hybrid(
             fused.setdefault(key, chunk)
             ranks[key] = ranks.get(key, 0.0) + 1.0 / (RRF_K + position + 1)
 
-    ordered = sorted(fused, key=lambda key: ranks[key], reverse=True)
+    # Embeddings cannot read "Item 9A", so on a question that names a section the
+    # vector list is ranking on the leftover words and would outvote the one
+    # retriever that understood the question. Named sections lead; fusion still
+    # orders chunks within each group.
+    named = set(_identifier_terms(question))
+    ordered = sorted(
+        fused,
+        key=lambda key: (
+            bool(named & set(_identifier_terms(f"{fused[key].get('section', '')} {fused[key].get('form', '')}"))),
+            ranks[key],
+        ),
+        reverse=True,
+    )
     return _diversify([fused[key] for key in ordered], limit)
 
 

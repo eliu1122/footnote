@@ -43,7 +43,7 @@ The repo now has a minimal working MVP around the grounded Q&A loop:
 - [evaluate.py](evaluate.py): scores the pipeline against the reviewed golden set, with baseline tracking
 - [tests/test_grounded_qa.py](tests/test_grounded_qa.py): chunking, retrieval, grounding, and vector-store contract tests
 - [tests/test_generate.py](tests/test_generate.py): quote verification and generation wiring, all offline
-- [tests/golden_set.json](tests/golden_set.json): 30 reviewed evaluation cases, with known gaps classified and explained
+- [tests/golden_set.json](tests/golden_set.json): 50 reviewed evaluation cases, with known gaps classified and explained
 - [tests/test_evaluate.py](tests/test_evaluate.py): the scoring harness's own arithmetic, and golden-set hygiene
 
 ## Six-week build roadmap
@@ -60,7 +60,7 @@ including the four occasions a silent fallback cost an evaluation run.
 | 3 | Vector store and metadata | Persist chunks and metadata in Chroma, with a stable chunk ID, filing accession number, section, period, and source URL. | Complete - `src/build_index.py` writes a persistent Chroma store; every chunk carries a stable ID and full filing metadata. |
 | 4 | Hybrid retrieval | Combine lexical/keyword search with vector similarity search, then rerank the strongest evidence chunks. | Complete - table-aware chunking, BM25 + vector search fused with reciprocal rank fusion, two-gate abstention. Live in the app. |
 | 5 | Grounded generation | Add Claude orchestration that answers only from retrieved evidence and can abstain when evidence is inadequate. | Complete - two backends sharing one contract. Run on Gemini: closes 3 recorded gaps, specificity 54% -> 77%. |
-| 6 | Cited answers and evaluation | Show quoted evidence and source links in the UI; build a reviewed golden set and measure citation correctness, support, and abstention quality. | Complete - `evaluate.py` scores a 30-case set against a tracked baseline. 24/30 on NVCT; portable subset scored across 6 companies. |
+| 6 | Cited answers and evaluation | Show quoted evidence and source links in the UI; build a reviewed golden set and measure citation correctness, support, and abstention quality. | Complete - `evaluate.py` scores a 50-case set against a tracked baseline. 37/50 on NVCT; portable subset scored across 6 companies. |
 
 ### Current position
 
@@ -71,9 +71,11 @@ evidence, every quote is checked against the source before it is shown, and
 `evaluate.py` scores the whole thing across six companies against a tracked
 baseline.
 
-**Measured, in extractive mode: 24/30 on NVCT.** Recall is perfect on every
-company tested (90/90 across six), and every single failure is a question that
-should have been *declined*.
+**Measured, in extractive mode: 37/50 on NVCT.** It answers 29 of the 30
+questions it should, and declines only 8 of the 20 it should. Twelve of the
+thirteen failures are questions that should have been *declined*; the other is a
+disclosed fact asked in words the filings do not use. On the original 30 cases,
+recall was perfect on every company tested (90/90 across six).
 
 **Generation has now run** on Gemini's free tier (2026-09-06) and closed three
 recorded gaps, including both cases where retrieval finds evidence about a
@@ -437,8 +439,8 @@ Extractive answers every question and gets 4 right. Generation answers seven and
 gets 6 right. The old scoring preferred extractive, because it only counted
 whether an answer came back.
 
-`--only-checkable` scores just those ten, which is ten API calls rather than
-thirty - and matters on a free tier capped at 20 per day.
+`--only-checkable` scores just the cases with a recorded fact (23 of 50), far
+fewer API calls than the full set - and matters on a free tier capped at 20 per day.
 
 Answering and declining are reported separately because they fail
 independently - and here they fail very differently. The system answers
@@ -450,6 +452,9 @@ with a diagnosis and a class:
   ("How many patents does Apple hold?").
 - `fact_not_stated` - the evidence is on-topic but the figure is absent
   ("How much did the company spend on advertising?").
+- `retrieval_miss` - the fact is disclosed, but in different words than the
+  question uses ("Where is the company headquartered?" - the filings say
+  "principal executive offices").
 
 `--save-baseline` records a run to `tests/eval_baseline.json`; later runs print
 the delta, so a change that helps one metric and quietly costs another shows up.
@@ -457,14 +462,16 @@ the delta, so a change that helps one metric and quietly costs another shows up.
 
 ### Scoring a different company
 
-Twenty-three of the 30 cases are marked `portable` - their expectation holds for any
+Thirty-nine of the 50 cases are marked `portable` - their expectation holds for any
 US filer - so they can be scored against any loaded company:
 
 ```powershell
 & "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\evaluate.py --ticker AAPL
 ```
 
-Doing this is what showed the retrieval thresholds were fit to one company:
+Doing this is what showed the retrieval thresholds were fit to one company.
+This table predates the 20 cases added on 2026-10-15, so it covers the original
+23 portable cases:
 
 | Company | recall | specificity | overall |
 | --- | --- | --- | --- |

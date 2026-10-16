@@ -269,8 +269,8 @@ def main() -> None:
         "--only-checkable",
         action="store_true",
         help=(
-            "Score only the cases with a recorded fact. Ten calls rather than "
-            "thirty, which matters on a free tier capped at 20 per day."
+            "Score only the cases with a recorded fact. 23 calls rather than "
+            "50, which matters on a free tier capped at 20 per day."
         ),
     )
     parser.add_argument(

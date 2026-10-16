@@ -1,21 +1,22 @@
 {
-  "recorded": "2026-09-07",
+  "recorded": "2026-10-15",
   "mode": "NVCT - hybrid retrieval, extractive answers (no generation)",
   "stats": {
-    "cases": 30,
-    "answered_when_expected": 17,
-    "answered_total": 17,
-    "declined_when_expected": 7,
-    "declined_total": 13,
-    "correct": 24,
-    "cited_when_answered": 23,
-    "answers": 23,
-    "section_hits": 4,
-    "section_checked": 5,
-    "fact_hits": 4,
-    "fact_checked": 10,
+    "cases": 50,
+    "answered_when_expected": 29,
+    "answered_total": 30,
+    "declined_when_expected": 8,
+    "declined_total": 20,
+    "correct": 37,
+    "cited_when_answered": 41,
+    "answers": 41,
+    "section_hits": 9,
+    "section_checked": 10,
+    "fact_hits": 6,
+    "fact_checked": 22,
+    "reached_model": 0,
     "rejected_quotes": 0,
-    "open_gaps": 3,
-    "gaps_recorded": 3
+    "open_gaps": 10,
+    "gaps_recorded": 10
   }
 }
