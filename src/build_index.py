@@ -21,7 +21,7 @@ except (AttributeError, ValueError):  # pragma: no cover - non-standard streams
     pass
 
 from .corpus import load_local_corpus
-from .vector_store import DEFAULT_PERSIST_DIR, build_vector_store, query_vector_store, store_stats
+from .vector_store import DEFAULT_PERSIST_DIR, describe_store, build_vector_store, query_vector_store, store_stats
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -59,6 +59,7 @@ def main() -> None:
     print(f"Loaded {len(chunks)} chunks from local filings ({tables} tables, {len(chunks) - tables} prose).")
     total = build_vector_store(chunks, persist_dir=args.persist_dir, reset=args.reset)
     stats = store_stats(persist_dir=args.persist_dir)
+    print(f"Store: {describe_store(args.persist_dir)}")
     print(f"Vector store now holds {total} chunks across {stats['filings']} filings.")
     print(f"  Tickers: {', '.join(stats['tickers']) or '-'}")
     print(f"  Forms:   {', '.join(stats['forms']) or '-'}")

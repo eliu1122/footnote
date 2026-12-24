@@ -1,22 +1,35 @@
-"""Week 3: persist filing chunks and their metadata in a local Chroma store.
+"""Week 3: persist filing chunks and their metadata in a vector store.
 
 This is the durable retrieval layer. Ingestion writes section-aware chunks here
 with a stable chunk ID, accession number, section, period of report, and source
 URL, so the app can query by meaning instead of rebuilding a corpus from HTML on
 every request.
 
-Chroma runs fully on disk with its default local embedding model; nothing leaves
-the machine. `chromadb` is an optional dependency - callers that only need the
-lexical baseline can skip installing it.
+Two stores sit behind the same functions, chosen by the `VECTOR_STORE`
+environment variable:
+
+- `chroma` (the default): a local Chroma store on disk. Nothing leaves the
+  machine, and the offline tests use it.
+- `supabase`: the `filing_chunks` table in Supabase Postgres, searched with
+  pgvector. Needs `SUPABASE_DB_URL`. Embeddings are computed here with the same
+  local model Chroma uses (all-MiniLM-L6-v2), so distances - and the retrieval
+  floor tuned against them - mean the same thing in either store.
+
+An unknown store name or a missing connection string is an error, never a quiet
+fall back to the other store: an evaluation run against the wrong index looks
+like a regression rather than a setup mistake.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 DEFAULT_PERSIST_DIR = Path(__file__).resolve().parent.parent / "data" / "chroma"
 COLLECTION_NAME = "filings"
+SUPABASE_TABLE = "public.filing_chunks"
+STORES = ("chroma", "supabase")
 
 # Metadata carried on every chunk. Chroma only accepts str/int/float/bool, so
 # these are all scalars and missing values become "" rather than None.
@@ -36,15 +49,65 @@ METADATA_FIELDS = (
 )
 
 
+class VectorStoreConfigError(RuntimeError):
+    """The configured store cannot be used, with a message saying how to fix it."""
+
+
+def store_backend() -> str:
+    """Which store this process reads and writes: 'chroma' or 'supabase'."""
+    name = os.environ.get("VECTOR_STORE", "chroma").strip().lower() or "chroma"
+    if name not in STORES:
+        raise VectorStoreConfigError(
+            f"VECTOR_STORE={name!r} is not a known store. Use one of: {', '.join(STORES)}."
+        )
+    return name
+
+
+def describe_store(persist_dir: Path | str = DEFAULT_PERSIST_DIR) -> str:
+    """One line naming the active store, for startup output."""
+    if store_backend() == "supabase":
+        return f"Supabase ({SUPABASE_TABLE})"
+    return f"local Chroma ({persist_dir})"
+
+
 def _require_chromadb():
     try:
         import chromadb
     except ImportError as exc:  # pragma: no cover - exercised only without the dep
         raise ImportError(
-            "The vector store needs the 'chromadb' package. Install it with:\n"
-            '    "C:\\Users\\yceri\\AppData\\Local\\Programs\\Python\\Python310\\python.exe" -m pip install chromadb'
+            "The vector store needs the 'chromadb' package (it also supplies the "
+            "embedding model). Install it with:\n    pip install chromadb"
         ) from exc
     return chromadb
+
+
+def _metadata_for(chunk: dict[str, Any]) -> dict[str, Any]:
+    meta: dict[str, Any] = {}
+    for field in METADATA_FIELDS:
+        value = chunk.get(field, "")
+        if isinstance(value, bool) or isinstance(value, (int, float)):
+            meta[field] = value
+        else:
+            meta[field] = str(value) if value is not None else ""
+    return meta
+
+
+def _dedupe(chunks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Chunks with an ID and text, keeping the last seen for any repeated ID.
+
+    Both stores reject a batch that writes the same ID twice.
+    """
+    by_id: dict[str, dict[str, Any]] = {}
+    for chunk in chunks:
+        chunk_id = chunk.get("chunk_id")
+        text = (chunk.get("text") or "").strip()
+        if not chunk_id or not text:
+            continue
+        by_id[chunk_id] = chunk
+    return by_id
+
+
+# --- Local Chroma ------------------------------------------------------------
 
 
 def get_collection(persist_dir: Path | str = DEFAULT_PERSIST_DIR, reset: bool = False):
@@ -68,15 +131,154 @@ def get_collection(persist_dir: Path | str = DEFAULT_PERSIST_DIR, reset: bool = 
     )
 
 
-def _metadata_for(chunk: dict[str, Any]) -> dict[str, Any]:
-    meta: dict[str, Any] = {}
-    for field in METADATA_FIELDS:
-        value = chunk.get(field, "")
-        if isinstance(value, bool) or isinstance(value, (int, float)):
-            meta[field] = value
-        else:
-            meta[field] = str(value) if value is not None else ""
-    return meta
+def _ticker_filter(ticker: str | None) -> dict[str, Any] | None:
+    """Chroma `where` clause scoping a read to one company, or None for all."""
+    return {"ticker": ticker.upper()} if ticker else None
+
+
+# --- Supabase Postgres + pgvector -------------------------------------------
+
+_embedder = None
+
+
+def _embed(texts: list[str]) -> list[list[float]]:
+    """Embed with Chroma's default model, so both stores share one vector space."""
+    global _embedder
+    if _embedder is None:
+        _require_chromadb()
+        from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+
+        _embedder = DefaultEmbeddingFunction()
+    return [[float(x) for x in vector] for vector in _embedder(texts)]
+
+
+def _vector_literal(vector) -> str:
+    return "[" + ",".join(repr(float(x)) for x in vector) + "]"
+
+
+def _connect():
+    url = os.environ.get("SUPABASE_DB_URL", "").strip()
+    if not url:
+        raise VectorStoreConfigError(
+            "VECTOR_STORE=supabase needs SUPABASE_DB_URL: the Postgres connection "
+            "string from the Supabase dashboard (Connect > Session pooler)."
+        )
+    try:
+        import psycopg
+    except ImportError as exc:  # pragma: no cover - exercised only without the dep
+        raise ImportError(
+            "The Supabase store needs the 'psycopg' package. Install it with:\n"
+            '    pip install "psycopg[binary]"'
+        ) from exc
+    # prepare_threshold=None: Supabase's transaction pooler cannot hold
+    # server-side prepared statements, and the session pooler does not need them.
+    return psycopg.connect(url, prepare_threshold=None, connect_timeout=15)
+
+
+_COLUMNS = ", ".join(METADATA_FIELDS)
+
+
+def _row_to_chunk(row: tuple) -> dict[str, Any]:
+    chunk = dict(zip(METADATA_FIELDS, row[: len(METADATA_FIELDS)]))
+    chunk["text"] = row[len(METADATA_FIELDS)]
+    return chunk
+
+
+def upsert_rows(rows: list[tuple[dict[str, Any], str, list[float]]], reset: bool = False) -> int:
+    """Write (metadata, text, embedding) rows to Supabase. Returns the row count.
+
+    Exposed so the Chroma migration can copy existing embeddings instead of
+    recomputing them.
+    """
+    placeholders = ", ".join(["%s"] * (len(METADATA_FIELDS) + 1))
+    updates = ", ".join(
+        f"{field} = excluded.{field}" for field in METADATA_FIELDS[1:] + ("text", "embedding")
+    )
+    sql = (
+        f"insert into {SUPABASE_TABLE} ({_COLUMNS}, text, embedding) "
+        f"values ({placeholders}, %s::extensions.vector) "
+        f"on conflict (chunk_id) do update set {updates}, updated_at = now()"
+    )
+    def values(meta: dict[str, Any], text: str, vector) -> tuple:
+        meta = dict(meta)
+        # An integer column, where Chroma metadata may carry "" for a missing one.
+        try:
+            meta["chunk_index"] = int(meta.get("chunk_index") or 0)
+        except (TypeError, ValueError):
+            meta["chunk_index"] = 0
+        return tuple(meta.get(field, "") for field in METADATA_FIELDS) + (
+            text,
+            _vector_literal(vector),
+        )
+
+    with _connect() as conn, conn.cursor() as cur:
+        if reset:
+            cur.execute(f"delete from {SUPABASE_TABLE}")
+        cur.executemany(sql, [values(meta, text, vector) for meta, text, vector in rows])
+        cur.execute(f"select count(*) from {SUPABASE_TABLE}")
+        return cur.fetchone()[0]
+
+
+def _pg_build(by_id: dict[str, dict[str, Any]], reset: bool) -> int:
+    ids = list(by_id)
+    vectors = _embed([by_id[cid]["text"] for cid in ids]) if ids else []
+    rows = [(_metadata_for(by_id[cid]), by_id[cid]["text"], vec) for cid, vec in zip(ids, vectors)]
+    return upsert_rows(rows, reset=reset)
+
+
+def _pg_query(question: str, limit: int, ticker: str | None) -> list[dict[str, Any]]:
+    vector = _vector_literal(_embed([question])[0])
+    with _connect() as conn, conn.cursor() as cur:
+        # Without iterative scan, an HNSW search filtered to one ticker can come
+        # back short: the index finds the nearest rows overall, then the filter
+        # drops the other companies' ones.
+        cur.execute("set local hnsw.iterative_scan = strict_order")
+        cur.execute(
+            f"select {_COLUMNS}, text, "
+            f"embedding operator(extensions.<=>) %s::extensions.vector as distance "
+            f"from {SUPABASE_TABLE} "
+            f"where (%s::text is null or ticker = %s::text) "
+            f"order by distance limit %s",
+            (vector, ticker, ticker, limit),
+        )
+        hits = []
+        for row in cur.fetchall():
+            hit = _row_to_chunk(row)
+            hit["distance"] = float(row[-1])
+            hits.append(hit)
+        return hits
+
+
+def _pg_load(ticker: str | None) -> list[dict[str, Any]]:
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"select {_COLUMNS}, text from {SUPABASE_TABLE} "
+            f"where (%s::text is null or ticker = %s::text) "
+            f"order by ticker, accession_number, chunk_index, chunk_id",
+            (ticker, ticker),
+        )
+        return [_row_to_chunk(row) for row in cur.fetchall()]
+
+
+def _pg_companies() -> dict[str, dict[str, Any]]:
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"select ticker, count(*), count(distinct nullif(accession_number, '')), "
+            f"array_agg(distinct form) filter (where form <> '') "
+            f"from {SUPABASE_TABLE} group by ticker order by ticker"
+        )
+        return {
+            ticker: {
+                "ticker": ticker,
+                "chunks": chunks,
+                "filings": filings,
+                "forms": sorted(forms or []),
+            }
+            for ticker, chunks, filings, forms in cur.fetchall()
+        }
+
+
+# --- Public interface ---------------------------------------------------------
 
 
 def build_vector_store(
@@ -89,18 +291,11 @@ def build_vector_store(
     Re-running this after a fresh ingestion replaces the same rows instead of
     duplicating them. Returns the total row count after the write.
     """
+    by_id = _dedupe(chunks)
+    if store_backend() == "supabase":
+        return _pg_build(by_id, reset)
+
     collection = get_collection(persist_dir, reset=reset)
-
-    # Keep the last chunk seen for any repeated ID; Chroma rejects a batch that
-    # contains the same ID twice.
-    by_id: dict[str, dict[str, Any]] = {}
-    for chunk in chunks:
-        chunk_id = chunk.get("chunk_id")
-        text = (chunk.get("text") or "").strip()
-        if not chunk_id or not text:
-            continue
-        by_id[chunk_id] = chunk
-
     if by_id:
         collection.upsert(
             ids=list(by_id),
@@ -108,11 +303,6 @@ def build_vector_store(
             metadatas=[_metadata_for(by_id[cid]) for cid in by_id],
         )
     return collection.count()
-
-
-def _ticker_filter(ticker: str | None) -> dict[str, Any] | None:
-    """Chroma `where` clause scoping a read to one company, or None for all."""
-    return {"ticker": ticker.upper()} if ticker else None
 
 
 def query_vector_store(
@@ -126,9 +316,15 @@ def query_vector_store(
     `ticker` scopes the search to one company. Without it a store holding several
     companies would answer a question about one using another's filings.
     """
+    if not question.strip():
+        return []
+    ticker = ticker.upper() if ticker else None
+    if store_backend() == "supabase":
+        return _pg_query(question, limit, ticker)
+
     collection = get_collection(persist_dir)
     count = collection.count()
-    if not question.strip() or count == 0:
+    if count == 0:
         return []
 
     result = collection.query(
@@ -159,6 +355,10 @@ def load_all_chunks(
     scope it; the lexical scorer has no metadata filter of its own, so this is
     where company scoping happens for that half.
     """
+    ticker = ticker.upper() if ticker else None
+    if store_backend() == "supabase":
+        return _pg_load(ticker)
+
     collection = get_collection(persist_dir)
     if collection.count() == 0:
         return []
@@ -178,6 +378,9 @@ def indexed_companies(persist_dir: Path | str = DEFAULT_PERSIST_DIR) -> dict[str
     Used to decide whether a searched company needs ingesting, and to populate
     the picker in the UI.
     """
+    if store_backend() == "supabase":
+        return _pg_companies()
+
     collection = get_collection(persist_dir)
     if collection.count() == 0:
         return {}
@@ -205,18 +408,12 @@ def indexed_companies(persist_dir: Path | str = DEFAULT_PERSIST_DIR) -> dict[str
 
 def store_stats(persist_dir: Path | str = DEFAULT_PERSIST_DIR) -> dict[str, Any]:
     """Small summary of what is persisted, for CLI output and status checks."""
-    collection = get_collection(persist_dir)
-    count = collection.count()
-    if count == 0:
+    companies = indexed_companies(persist_dir)
+    if not companies:
         return {"chunks": 0, "tickers": [], "forms": [], "filings": 0}
-
-    rows = collection.get(include=["metadatas"])
-    metadatas = rows["metadatas"]
     return {
-        "chunks": count,
-        "tickers": sorted({m.get("ticker", "") for m in metadatas if m.get("ticker")}),
-        "forms": sorted({m.get("form", "") for m in metadatas if m.get("form")}),
-        "filings": len(
-            {m.get("accession_number", "") for m in metadatas if m.get("accession_number")}
-        ),
+        "chunks": sum(c["chunks"] for c in companies.values()),
+        "tickers": sorted(companies),
+        "forms": sorted({form for c in companies.values() for form in c["forms"]}),
+        "filings": sum(c["filings"] for c in companies.values()),
     }

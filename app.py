@@ -274,7 +274,12 @@ class AppHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer((HOST, PORT), AppHandler)
+    from src.company import ALLOWED_TICKERS
+    from src.vector_store import describe_store
+
     print(f"SEC Simplifier is running at http://{HOST}:{PORT}")
+    print(f"  Vector store: {describe_store()}")
+    print(f"  Companies:    {', '.join(ALLOWED_TICKERS)}")
     print("Press Ctrl+C to stop the server.")
     try:
         server.serve_forever()
