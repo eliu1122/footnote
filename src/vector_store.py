@@ -228,11 +228,11 @@ def _pg_build(by_id: dict[str, dict[str, Any]], reset: bool) -> int:
 
 def _pg_query(question: str, limit: int, ticker: str | None) -> list[dict[str, Any]]:
     vector = _vector_literal(_embed([question])[0])
+    # An exact scan, deliberately: there is no vector index. An HNSW index on
+    # these near-duplicate filing passages missed the true nearest chunks (see
+    # supabase/migrations/20261223120000_exact_vector_search.sql), and a few
+    # thousand rows scan in about a millisecond.
     with _connect() as conn, conn.cursor() as cur:
-        # Without iterative scan, an HNSW search filtered to one ticker can come
-        # back short: the index finds the nearest rows overall, then the filter
-        # drops the other companies' ones.
-        cur.execute("set local hnsw.iterative_scan = strict_order")
         cur.execute(
             f"select {_COLUMNS}, text, "
             f"embedding operator(extensions.<=>) %s::extensions.vector as distance "
