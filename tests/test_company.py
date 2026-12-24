@@ -17,6 +17,15 @@ from src.company import CompanyError, normalize_ticker
 from src.sec_client import FilingRecord
 
 
+SHIPPED_ALLOWLIST = company.ALLOWED_TICKERS  # before any fixture patches it
+
+
+@pytest.fixture(autouse=True)
+def _allow_test_tickers(monkeypatch):
+    """The stubbed companies these tests ingest stand in for allowed ones."""
+    monkeypatch.setattr(company, "ALLOWED_TICKERS", ("EXMP", "OTHR"))
+
+
 # --- Ticker handling --------------------------------------------------------
 
 
@@ -329,3 +338,30 @@ def test_lexical_index_keeps_several_companies_cached():
     before = len(_INDEX_CACHE)
     _lexical_index(first)
     assert len(_INDEX_CACHE) == before
+
+
+# --- Allowed companies -------------------------------------------------------
+
+
+def test_the_shipped_allowlist_keeps_the_golden_set_company_and_the_cap():
+    assert "NVCT" in SHIPPED_ALLOWLIST
+    assert len(SHIPPED_ALLOWLIST) <= company.MAX_COMPANIES == 5
+
+
+def test_a_ticker_outside_the_allowlist_is_refused_before_any_download(tmp_path):
+    client = _StubSecClient(tmp_path)
+    with pytest.raises(CompanyError, match="not one of the companies"):
+        company.ingest("aapl", client=client)
+
+
+def test_the_app_refuses_a_disallowed_ticker_immediately(monkeypatch):
+    import app
+
+    started: list = []
+    monkeypatch.setattr("src.company.ingest", lambda *a, **k: started.append(a))
+    app._set_load_state(ticker=None, message="", percent=0, done=True, error=None)
+
+    with pytest.raises(CompanyError, match="ALLOWED_TICKERS"):
+        app.start_company_load("AAPL")
+    assert started == []
+    assert app.load_state()["done"] is True

@@ -99,9 +99,15 @@ excerpts and says so in the status line.
   the ranges overlap. See [PROGRESS.md](PROGRESS.md). This makes the unrun
   generation step the only remaining mechanism that could fix abstention.
 
-## Searching any company
+## Searching a company
 
-Type a ticker and the app resolves it against EDGAR, downloads its two most
+The app covers a small, fixed set of companies: `ALLOWED_TICKERS` in
+[src/company.py](src/company.py), capped at `MAX_COMPANIES = 5` because each one
+takes a slow pull from EDGAR. It currently holds NVCT, the golden-set company.
+Add a ticker there to allow it; any other ticker is refused before anything
+downloads.
+
+Type an allowed ticker and the app resolves it against EDGAR, downloads its two most
 recent 10-K, 10-Q, 8-K and DEF 14A filings, chunks them, and indexes them —
 about 30–90 seconds, with a progress bar. It is then a company you can pick from
 the dropdown, and everything is on disk for next time.

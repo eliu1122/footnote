@@ -1,4 +1,4 @@
-"""Fetch and index a company on demand, so any ticker can be searched.
+"""Fetch and index a company on demand, from the small allowed set.
 
 The CLI path (`src.ingest_filings` then `src.build_index`) stays the way to
 prepare companies in bulk. This module is the same work driven from the app: a
@@ -24,6 +24,14 @@ from .vector_store import build_vector_store, indexed_companies
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 RAW_DIR = DATA_DIR / "raw"
 METADATA_DIR = DATA_DIR / "metadata"
+
+# The companies the app will index. Pulling a company from EDGAR takes 30-90
+# seconds and adds ~640 rows to the store, so the set is deliberately small:
+# add a ticker here to allow it, up to MAX_COMPANIES. NVCT stays - the golden
+# set is built on it.
+MAX_COMPANIES = 5
+ALLOWED_TICKERS: tuple[str, ...] = ("NVCT",)
+assert len(ALLOWED_TICKERS) <= MAX_COMPANIES, "ALLOWED_TICKERS is over MAX_COMPANIES"
 
 FORMS = ("10-K", "10-Q", "8-K", "DEF 14A")
 LIMIT_PER_FORM = 2
@@ -64,6 +72,18 @@ def normalize_ticker(raw: str) -> str:
     return ticker
 
 
+def require_allowed(raw: str) -> str:
+    """Normalize the ticker and refuse one outside ALLOWED_TICKERS."""
+    ticker = normalize_ticker(raw)
+    if ticker not in ALLOWED_TICKERS:
+        raise CompanyError(
+            f"{ticker} is not one of the companies this app covers "
+            f"({', '.join(ALLOWED_TICKERS)}). Add it to ALLOWED_TICKERS in "
+            f"src/company.py - up to {MAX_COMPANIES} companies."
+        )
+    return ticker
+
+
 def resolve(ticker: str, client: SecClient | None = None) -> dict[str, str]:
     """Look the ticker up in EDGAR's mapping, returning its name and CIK."""
     ticker = normalize_ticker(ticker)
@@ -88,7 +108,7 @@ def ingest(ticker: str, progress: ProgressFn = _noop, client: SecClient | None =
     Safe to call for a company already indexed: chunk IDs are stable, so the
     rows are replaced rather than duplicated.
     """
-    ticker = normalize_ticker(ticker)
+    ticker = require_allowed(ticker)
     client = client or SecClient(user_agent=user_agent())
 
     progress(f"Looking up {ticker} in EDGAR", 5)
