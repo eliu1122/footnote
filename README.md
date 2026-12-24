@@ -528,6 +528,44 @@ work:
 python .\run_demo.py
 ```
 
+## Store the index in Supabase
+
+By default the index is a local Chroma store in `data/chroma/`. It can live in
+Supabase Postgres instead, as the `filing_chunks` table searched with pgvector
+(schema: [supabase/migrations/](supabase/migrations/)). Embeddings are still
+computed locally with the same model, so retrieval distances are unchanged.
+
+1. In the Supabase dashboard for the `sec-simplifier` project, click
+   **Connect** and choose **Session pooler** (the direct connection is
+   IPv6-only). Use that URI without the password, and pass the password through
+   `PGPASSWORD` instead. That way nothing in it needs URL-encoding, and it stays
+   out of your shell history.
+2. Copy the existing local index over and check it matches:
+
+   ```bash
+   read -s "PGPASSWORD?Supabase DB password: "; echo; export PGPASSWORD
+   export SUPABASE_DB_URL='postgresql://postgres.urtymvkcaciixdzsoxqo@aws-2-us-east-1.pooler.supabase.com:5432/postgres'
+   python -m src.migrate_to_supabase
+   ```
+
+   It compares row counts per company, and the distances of the top vector hits
+   for every golden-set question, across both stores. It exits non-zero if they
+   disagree. `--verify-only` repeats the check without copying.
+3. Switch the app over:
+
+   ```bash
+   export VECTOR_STORE=supabase
+   python app.py
+   ```
+
+   Startup prints which store is active. A bad `VECTOR_STORE` value or a missing
+   `SUPABASE_DB_URL` is an error, never a silent fall back to Chroma. Tests
+   always run against local Chroma.
+
+The table has row-level security on with no policies, so the project's public
+API keys cannot read or write it; only the database connection string can.
+Keep that string out of the repo.
+
 ## Run the local UI
 
 The browser UI runs entirely on your computer. It automatically uses downloaded
