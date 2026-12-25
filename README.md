@@ -9,7 +9,8 @@ and indexes its recent filings, and every answer is scoped to them.
 
 ## Scope
 
-- **Any US company with a ticker in EDGAR's mapping** - searched and indexed on demand
+- **Up to five US companies with a ticker in EDGAR's mapping** - an allowlist in
+  `src/company.py` (currently NVCT), indexed on demand
 - Recent 10-K / 10-Q / 8-K / DEF 14A filings, two of each per company
 - Local ingestion and metadata capture
 - Section- and table-aware chunking from filing HTML
@@ -34,9 +35,10 @@ The repo now has a minimal working MVP around the grounded Q&A loop:
 - [src/grounded_qa.py](src/grounded_qa.py): chunking, stable chunk IDs, hybrid retrieval, and grounded answer logic
 - [src/tables.py](src/tables.py): separates financial tables from layout tables and renders them as readable chunks
 - [src/corpus.py](src/corpus.py): turns downloaded filings into chunks with full metadata
-- [src/vector_store.py](src/vector_store.py): persists chunks and metadata in a local Chroma store
+- [src/vector_store.py](src/vector_store.py): persists chunks and metadata in local Chroma or Supabase (pgvector)
+- [src/migrate_to_supabase.py](src/migrate_to_supabase.py): copies the Chroma index to Supabase and checks the two agree
 - [src/build_index.py](src/build_index.py): CLI that builds or refreshes the vector index
-- [src/company.py](src/company.py): resolves a ticker and ingests it on demand, with progress reporting
+- [src/company.py](src/company.py): the allowed companies; resolves one and ingests it on demand, with progress reporting
 - [src/generate.py](src/generate.py): Claude writes the answer from retrieved evidence, with every quote verified
 - [src/generate_gemini.py](src/generate_gemini.py): the same contract on Gemini's free tier
 - [src/backend.py](src/backend.py): picks whichever generation backend is configured
@@ -110,7 +112,7 @@ downloads.
 Type an allowed ticker and the app resolves it against EDGAR, downloads its two most
 recent 10-K, 10-Q, 8-K and DEF 14A filings, chunks them, and indexes them —
 about 30–90 seconds, with a progress bar. It is then a company you can pick from
-the dropdown, and everything is on disk for next time.
+the dropdown, and it stays indexed for next time.
 
 **Set your SEC User-Agent first.** The SEC requires requests to identify who is
 making them, so the app refuses to fetch anything without it:
