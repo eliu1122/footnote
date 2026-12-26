@@ -47,6 +47,8 @@ The repo now has a minimal working MVP around the grounded Q&A loop:
 - [tests/test_generate.py](tests/test_generate.py): quote verification and generation wiring, all offline
 - [tests/golden_set.json](tests/golden_set.json): 50 reviewed evaluation cases, with known gaps classified and explained
 - [tests/test_evaluate.py](tests/test_evaluate.py): the scoring harness's own arithmetic, and golden-set hygiene
+- [supabase/migrations/](supabase/migrations/): the Supabase table, and why it is searched without a vector index
+- [Dockerfile](Dockerfile) and [.github/workflows/deploy-space.yml](.github/workflows/deploy-space.yml): the hosted app on Hugging Face Spaces
 
 ## Six-week build roadmap
 
@@ -67,8 +69,8 @@ including the four occasions a silent fallback cost an evaluation run.
 ### Current position
 
 All six weeks are built, and the app has since been opened up from one
-hard-coded ticker to any US company searched on demand. Retrieval over the
-Chroma index feeds a generation step that writes the answer from the retrieved
+hard-coded ticker to a small allowlist of companies, indexed on demand.
+Retrieval over the vector index feeds a generation step that writes the answer from the retrieved
 evidence, every quote is checked against the source before it is shown, and
 `evaluate.py` scores the whole thing across six companies against a tracked
 baseline.
@@ -87,7 +89,18 @@ with wrong evidence over honestly declining - see [PROGRESS.md](PROGRESS.md).
 The Claude backend remains untested. Without a key the app answers with filing
 excerpts and says so in the status line.
 
+**As of 2026-12-26, the index can live in Supabase, and the app is ready to
+host.** The 637 NVCT chunks were copied to a Supabase pgvector table with their
+embeddings unchanged, and search there was checked against local Chroma to four
+decimal places. The check caught an approximate index that missed the true
+nearest chunks, so Supabase now searches exactly. Companies are capped at five
+(currently NVCT), since each EDGAR pull is slow. A Dockerfile and deploy
+workflow run the same app on a free Hugging Face Space with Gemini's free tier.
+
 ### Still open
+
+- Put the Space live: it needs a Hugging Face account, token and the two Space
+  secrets (see [Host it on Hugging Face Spaces](#host-it-on-hugging-face-spaces)).
 
 - Run generation for real and record a second baseline. All seven open gaps are
   exactly the shape it was built to close.
