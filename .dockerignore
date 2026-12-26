@@ -1,0 +1,11 @@
+# Kept out of the image: local environments, local data (the hosted app reads
+# Supabase), and history.
+.git
+venv
+data
+worklog
+.pytest_cache
+**/__pycache__
+**/*.pyc
+.DS_Store
+.env

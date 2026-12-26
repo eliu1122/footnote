@@ -568,6 +568,36 @@ The table has row-level security on with no policies, so the project's public
 API keys cannot read or write it; only the database connection string can.
 Keep that string out of the repo.
 
+## Host it on Hugging Face Spaces
+
+The same `app.py` runs as a public site on a free Hugging Face Space (16 GB of
+memory; the app peaks at about 350 MB). The [Dockerfile](Dockerfile) reads the
+index from Supabase and writes answers with Gemini's free tier, so visitors
+cost nothing. If the free quota runs out, answers fall back to quoted filing
+excerpts rather than failing. Every push to `main` redeploys it through
+[.github/workflows/deploy-space.yml](.github/workflows/deploy-space.yml).
+
+One-time setup:
+
+1. On [huggingface.co](https://huggingface.co), create a **Space**: SDK
+   **Docker**, template **Blank**, hardware **CPU basic (free)**.
+2. In the Space's **Settings > Variables and secrets**, add two **secrets**:
+   - `SUPABASE_DB_URL`: the session-pooler string with the password filled in.
+   - `GEMINI_API_KEY`: a key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
+3. Create a Hugging Face **access token** with write access
+   (**Settings > Access Tokens**).
+4. In the GitHub repo's **Settings > Secrets and variables > Actions**, add:
+   - secret `HF_TOKEN`: that token.
+   - variable `HF_SPACE`: the Space's name, e.g. `yourname/sec-simplifier`.
+5. Run the **Deploy to Hugging Face Space** workflow from the **Actions** tab,
+   or push to `main`. The first build takes a few minutes.
+
+The Space gets its own README ([deploy/huggingface/README.md](deploy/huggingface/README.md)),
+because Hugging Face reads a Space's settings from README front matter. The
+"Add" button stays off unless `SEC_USER_AGENT` is set as a Space secret; every
+allowed company is already indexed in Supabase. Free Spaces sleep after about
+48 hours without visitors and wake on the next visit.
+
 ## Run the local UI
 
 The browser UI runs entirely on your computer. It automatically uses downloaded

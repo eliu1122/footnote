@@ -13,7 +13,10 @@ from urllib.parse import urlparse
 
 from src.grounded_qa import answer_question
 
-HOST, PORT = "127.0.0.1", 8000
+# Local by default. A hosted deployment sets SEC_SIMPLIFIER_HOST=0.0.0.0 so the
+# server accepts outside connections, and PORT to the port its platform routes.
+HOST = os.environ.get("SEC_SIMPLIFIER_HOST", "127.0.0.1")
+PORT = int(os.environ.get("PORT", "8000"))
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 # Candidates pulled from the vector store before fusion. Wider than the number
@@ -280,6 +283,8 @@ if __name__ == "__main__":
     print(f"SEC Simplifier is running at http://{HOST}:{PORT}")
     print(f"  Vector store: {describe_store()}")
     print(f"  Companies:    {', '.join(ALLOWED_TICKERS)}")
+    # Printed because a missing API key quietly means quoted-excerpt answers.
+    print(f"  Answers:      {generation_mode()}")
     print("Press Ctrl+C to stop the server.")
     try:
         server.serve_forever()
