@@ -581,6 +581,13 @@ The table has row-level security on with no policies, so the project's public
 API keys cannot read or write it; only the database connection string can.
 Keep that string out of the repo.
 
+**Free projects pause when idle.** Supabase pauses a free-plan project after
+about a week without activity, and emails a warning first. Paused, the data is
+kept but every connection fails, so the app cannot answer. Restore it from the
+project's dashboard page (it takes a few minutes), or upgrade the project to a
+paid plan, which never pauses. Until then, local Chroma
+(`VECTOR_STORE` unset) still works from `data/chroma/`.
+
 ## Host it on Hugging Face Spaces
 
 The same `app.py` runs as a public site on a free Hugging Face Space (16 GB of
