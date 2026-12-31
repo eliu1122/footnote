@@ -616,7 +616,9 @@ The Space gets its own README ([deploy/huggingface/README.md](deploy/huggingface
 because Hugging Face reads a Space's settings from README front matter. The
 "Add" button stays off unless `SEC_USER_AGENT` is set as a Space secret; every
 allowed company is already indexed in Supabase. Free Spaces sleep after about
-48 hours without visitors and wake on the next visit.
+48 hours without visitors and wake on the next visit. The Space reads its index
+from Supabase, so if the Supabase project is paused the site loads but cannot
+answer until the project is restored.
 
 ## Run the local UI
 
