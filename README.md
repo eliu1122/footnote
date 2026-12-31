@@ -644,5 +644,7 @@ Use `Ctrl+C` in PowerShell to stop the server.
 
 ## Next step
 
-Use this as the default MVP for interview demos and then expand only if needed
-into multi-company compare or filing-diff workflows later. Refer to previous iterations
+Use this as the default MVP for interview demos, and expand only if needed:
+multi-company comparison or filing-diff workflows are the natural next
+features. See [PROGRESS.md](PROGRESS.md) for what is still open and
+[worklog/](worklog/) for how earlier iterations got here.
