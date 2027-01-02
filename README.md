@@ -130,9 +130,9 @@ the dropdown, and it stays indexed for next time.
 **Set your SEC User-Agent first.** The SEC requires requests to identify who is
 making them, so the app refuses to fetch anything without it:
 
-```powershell
-$env:SEC_USER_AGENT = "Your Name your-email@example.com"
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\app.py
+```bash
+export SEC_USER_AGENT="Your Name your-email@example.com"
+python app.py
 ```
 
 Without it the app still runs and answers questions about companies already
@@ -192,8 +192,8 @@ query leaves the machine.
 
 Run this once after downloading filings (and again whenever you re-ingest):
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" -m src.build_index
+```bash
+python -m src.build_index
 ```
 
 Add `--reset` after changing how filings are chunked — stable IDs keep
@@ -201,8 +201,8 @@ re-ingestion clean, but a chunker that splits differently leaves the previous
 run's rows behind. Add `--probe "your question"` to see how similarity search
 ranks a question against the persisted chunks:
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" -m src.build_index --reset --probe "What is NVCT's cash runway?"
+```bash
+python -m src.build_index --reset --probe "What is NVCT's cash runway?"
 ```
 
 ## Week 4: table-aware chunking and hybrid retrieval
@@ -288,9 +288,9 @@ contract cannot drift between them. Only the API call differs.
 [src/backend.py](src/backend.py) picks whichever is configured. A Gemini key is
 free from <https://aistudio.google.com/apikey>:
 
-```powershell
-$env:GEMINI_API_KEY = "..."
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\app.py
+```bash
+export GEMINI_API_KEY="..."
+python app.py
 ```
 
 The status line changes from `answers excerpted from filings` to
@@ -355,8 +355,8 @@ Use a real name and contact email in the User-Agent as requested by the SEC.
 This downloads the two most recent 10-K, 10-Q, 8-K, and DEF 14A filings for a
 ticker and stores the raw documents locally under `data/`.
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" -m src.ingest_filings --ticker NVCT --limit-per-form 2 --user-agent "Your Name your-email@example.com"
+```bash
+python -m src.ingest_filings --ticker NVCT --limit-per-form 2 --user-agent "Your Name your-email@example.com"
 ```
 
 After ingesting, rebuild the index with `python -m src.build_index --reset` and
@@ -367,9 +367,8 @@ filings, or the small demo corpus.
 
 ## Run tests
 
-```powershell
-cd "C:\Users\yceri\Desktop\SEC Simplifier\sec-simplifier"
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" -m pytest -q
+```bash
+python -m pytest -q
 ```
 
 77 tests: contract tests in `tests/test_grounded_qa.py`, generation and
@@ -390,8 +389,8 @@ retrieval selected, what the answer was, which quotes survived verification, and
 what the call cost. **One question is one API call**, so this is the cheap way to
 test generation.
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\ask.py "How much cash does the company have on hand?"
+```bash
+python ask.py "How much cash does the company have on hand?"
 ```
 
 ```
@@ -426,8 +425,8 @@ under `REJECTED QUOTE(S)` and does not count toward the answer.
 [tests/golden_set.json](tests/golden_set.json) and reports how well the system
 answers, cites, and declines.
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\evaluate.py
+```bash
+python evaluate.py
 ```
 
 ```
@@ -491,8 +490,8 @@ the delta, so a change that helps one metric and quietly costs another shows up.
 Thirty-nine of the 50 cases are marked `portable` - their expectation holds for any
 US filer - so they can be scored against any loaded company:
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\evaluate.py --ticker AAPL
+```bash
+python evaluate.py --ticker AAPL
 ```
 
 Doing this is what showed the retrieval thresholds were fit to one company.
@@ -518,8 +517,8 @@ search alone, once with hybrid retrieval - and prints both verdicts side by side
 It needs the index built first. With a key set this is 13 API calls; add
 `--no-generate` to keep it free.
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\run_demo.py
+```bash
+python run_demo.py
 ```
 
 ```
@@ -624,12 +623,12 @@ research teams: it provides starter questions, plain-English context on why an
 answer matters, and the exact supporting filing excerpt alongside each source
 link.
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" .\app.py
+```bash
+python app.py
 ```
 
 Then visit [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
-Use `Ctrl+C` in PowerShell to stop the server.
+Use `Ctrl+C` in the terminal to stop the server.
 
 ## Expected behavior
 
