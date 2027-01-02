@@ -332,8 +332,13 @@ around. [PROGRESS.md](PROGRESS.md) has the numbers.
 
 ## Install dependencies
 
-```powershell
-& "C:\Users\yceri\AppData\Local\Programs\Python\Python310\python.exe" -m pip install -r requirements.txt
+Create a virtual environment and install into it. The commands below assume it
+is active, so `python` means the environment's interpreter:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
 
 `chromadb` pulls in `onnxruntime` and downloads a ~80 MB embedding model on first
@@ -532,16 +537,6 @@ It needs the index built first. With a key set this is 13 API calls; add
 ```
 
 Add `--contrast` to show only the cases where the two retrievers disagree.
-
-On this machine, `python` currently resolves to the Microsoft Store launcher,
-so use the full interpreter path above until Python is added to your `PATH`.
-After adding `C:\Users\yceri\AppData\Local\Programs\Python\Python310\` to
-your user `PATH` and opening a new PowerShell window, the shorter command will
-work:
-
-```powershell
-python .\run_demo.py
-```
 
 ## Store the index in Supabase
 
